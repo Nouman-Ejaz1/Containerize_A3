@@ -41,3 +41,22 @@ if count == 0:
         )
 
 conn.commit()
+
+
+def get_tasks():
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT * FROM tasks")
+        rows = cursor.fetchall()
+
+    return rows
+
+
+def get_task(task_id):
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT * FROM tasks WHERE id = %s",
+            (task_id,)
+        )
+        row = cursor.fetchone()
+
+    return row

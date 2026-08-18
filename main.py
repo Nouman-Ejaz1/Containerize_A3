@@ -53,8 +53,7 @@ def health():
 
 @app.get("/tasks")
 def get_tasks():
-    cursor.execute("SELECT * FROM tasks")
-    rows = cursor.fetchall()
+    rows = user_repository.get_tasks()
 
     return [
         {
@@ -68,12 +67,7 @@ def get_tasks():
 
 @app.get("/tasks/{task_id}")
 def get_task(task_id: int):
-    cursor.execute(
-        "SELECT * FROM tasks WHERE id = ?",
-        (task_id,)
-    )
-
-    row = cursor.fetchone()
+    row = user_repository.get_task(task_id)
 
     if row:
         return {
@@ -84,7 +78,7 @@ def get_task(task_id: int):
 
     return JSONResponse(
         status_code=404,
-        content={"error": f"Task {task_id} not found"}
+        content={"error": "Task not found"}
     )
 
 
