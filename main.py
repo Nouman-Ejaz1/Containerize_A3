@@ -1,40 +1,9 @@
-import sqlite3
-
-import user_repository
-
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+import user_repository
+
 app = FastAPI()
-
-conn = sqlite3.connect("tasks.db", check_same_thread=False)
-cursor = conn.cursor()
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    done INTEGER NOT NULL
-)
-""")
-
-cursor.execute("SELECT COUNT(*) FROM tasks")
-count = cursor.fetchone()[0]
-
-if count == 0:
-    cursor.executemany(
-        """
-        INSERT INTO tasks (title, done)
-        VALUES (?, ?)
-        """,
-        [
-            ("Learn FastAPI", 0),
-            ("Build CRUD API", 0),
-            ("Test the API", 1)
-        ]
-    )
-
-    conn.commit()
 
 
 @app.get("/")
@@ -69,17 +38,17 @@ def get_tasks():
 def get_task(task_id: int):
     row = user_repository.get_task(task_id)
 
-    if row:
-        return {
-            "id": row[0],
-            "title": row[1],
-            "done": bool(row[2])
-        }
+    if not row:
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Task not found"}
+        )
 
-    return JSONResponse(
-        status_code=404,
-        content={"error": "Task not found"}
-    )
+    return {
+        "id": row[0],
+        "title": row[1],
+        "done": bool(row[2])
+    }
 
 
 @app.post("/tasks", status_code=201)
@@ -88,25 +57,18 @@ async def create_task(request: Request):
 
     title = data.get("title")
 
-    if not title or not title.strip():
+    if not title or not isinstance(title, str) or not title.strip():
         return JSONResponse(
             status_code=400,
             content={"error": "Title is required"}
         )
 
-    cursor.execute(
-        "INSERT INTO tasks (title, done) VALUES (?, ?)",
-        (title, 0)
-    )
-
-    conn.commit()
-
-    new_id = cursor.lastrowid
+    row = user_repository.create_task(title.strip())
 
     return {
-        "id": new_id,
-        "title": title,
-        "done": False
+        "id": row[0],
+        "title": row[1],
+        "done": bool(row[2])
     }
 
 
@@ -114,91 +76,46 @@ async def create_task(request: Request):
 async def update_task(task_id: int, request: Request):
     data = await request.json()
 
-    cursor.execute(
-        "SELECT * FROM tasks WHERE id = ?",
-        (task_id,)
-    )
+    title = data.get("title")
+    done = data.get("done")
 
-    task = cursor.fetchone()
-
-    if not task:
-        return JSONResponse(
-            status_code=404,
-            content={"error": f"Task {task_id} not found"}
-        )
-
-    title = task[1]
-    done = bool(task[2])
-
-    if "title" in data:
-        if not data["title"].strip():
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
             return JSONResponse(
                 status_code=400,
                 content={"error": "Title cannot be empty"}
             )
 
-        title = data["title"]
+        title = title.strip()
 
-    if "done" in data:
-        done = data["done"]
-
-    cursor.execute(
-        "UPDATE tasks SET title = ?, done = ? WHERE id = ?",
-        (title, int(done), task_id)
+    row = user_repository.update_task(
+        task_id,
+        title,
+        done
     )
 
-    conn.commit()
-
-    return {
-        "id": task_id,
-        "title": title,
-        "done": done
-    }
-
-
-@app.delete("/tasks/bulk", status_code=204)
-async def delete_tasks(request: Request):
-    try:
-        data = await request.json()
-    except Exception:
-        return JSONResponse(
-            status_code=400,
-            content={"error": "Invalid JSON"}
-        )
-
-    ids = data.get("ids")
-
-    if not ids or not isinstance(ids, list):
-        return JSONResponse(
-            status_code=400,
-            content={"error": "Task IDs are required"}
-        )
-
-    placeholders = ",".join("?" for _ in ids)
-
-    cursor.execute(
-        f"DELETE FROM tasks WHERE id IN ({placeholders})",
-        ids
-    )
-
-    conn.commit()
-
-    return
-
-
-@app.delete("/tasks/{task_id}", status_code=204)
-def delete_task(task_id: int):
-    cursor.execute(
-        "DELETE FROM tasks WHERE id = ?",
-        (task_id,)
-    )
-
-    if cursor.rowcount == 0:
+    if not row:
         return JSONResponse(
             status_code=404,
             content={"error": f"Task {task_id} not found"}
         )
 
-    conn.commit()
+    return {
+        "id": row[0],
+        "title": row[1],
+        "done": bool(row[2])
+    }
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int):
+    deleted = user_repository.delete_task(task_id)
+
+    if not deleted:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Task {task_id} not found"}
+        )
 
     return
+    
