@@ -1,5 +1,7 @@
 import sqlite3
 
+import user_repository
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
